@@ -4,6 +4,8 @@ Detect text overflow in CI before any browser render. Zero browser, zero DOM, pu
 
 Uses [@chenglou/pretext](https://github.com/chenglou/pretext) to measure text against container constraints and reports which elements will overflow — before your users ever see a broken layout.
 
+**[Live Demo](https://shipitandpray.github.io/pretext-overflow-monitor/)**
+
 ## Install
 
 ```bash
