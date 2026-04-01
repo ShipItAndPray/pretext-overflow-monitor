@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>pretext-overflow-monitor — Interactive Playground</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--surface:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;
+  --green:#3fb950;--red:#f85149;--yellow:#d29922;--blue:#58a6ff;--purple:#bc8cff;
+  --font-mono:'SF Mono','Cascadia Code','Fira Code',monospace;
+  --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--font-sans);line-height:1.6;min-height:100vh}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+
+.container{max-width:960px;margin:0 auto;padding:24px 16px}
+h1{font-size:1.6rem;font-weight:700;margin-bottom:4px}
+h1 span{color:var(--muted);font-weight:400}
+.subtitle{color:var(--muted);font-size:0.95rem;margin-bottom:24px}
+
+/* Tabs */
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--border);margin-bottom:24px}
+.tab{padding:10px 20px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;transition:all .15s;font-size:0.9rem;user-select:none}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--text);border-bottom-color:var(--blue)}
+.tab-content{display:none}.tab-content.active{display:block}
+
+/* Form grid */
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+@media(max-width:600px){.form-grid{grid-template-columns:1fr}}
+.form-group{display:flex;flex-direction:column;gap:4px}
+.form-group label{font-size:0.8rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.form-group input,.form-group textarea,.form-group select{
+  background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 12px;
+  color:var(--text);font-size:0.9rem;font-family:var(--font-sans);outline:none;transition:border .15s}
+.form-group input:focus,.form-group textarea:focus{border-color:var(--blue)}
+.form-group textarea{resize:vertical;min-height:60px;font-family:var(--font-mono);font-size:0.85rem}
+.form-group .hint{font-size:0.75rem;color:var(--muted)}
+.full-width{grid-column:1/-1}
+
+/* Slider row */
+.slider-row{display:flex;align-items:center;gap:12px}
+.slider-row input[type=range]{flex:1;accent-color:var(--blue)}
+.slider-val{font-family:var(--font-mono);font-size:0.85rem;color:var(--blue);min-width:50px;text-align:right}
+
+/* Results area */
+.result-panel{margin-top:20px}
+.status-badge{display:inline-block;padding:4px 12px;border-radius:12px;font-size:0.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.status-ok{background:rgba(63,185,80,.15);color:var(--green)}
+.status-overflow{background:rgba(248,81,73,.15);color:var(--red)}
+.status-truncated{background:rgba(210,153,34,.15);color:var(--yellow)}
+
+/* Visual box */
+.visual-container{position:relative;border:2px dashed var(--border);border-radius:6px;margin:16px 0;overflow:hidden;background:var(--surface);transition:all .3s}
+.visual-container.overflow-detected{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.visual-container.truncated-detected{border-color:var(--yellow);box-shadow:0 0 0 1px var(--yellow)}
+.visual-container.ok-detected{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+.visual-text{padding:8px;word-wrap:break-word;overflow-wrap:break-word;white-space:pre-wrap}
+.overflow-marker{position:absolute;top:0;right:0;bottom:0;width:4px;background:var(--red);opacity:0;transition:opacity .3s}
+.overflow-detected .overflow-marker{opacity:1}
+.truncated-marker{position:absolute;bottom:0;left:0;right:0;height:4px;background:var(--yellow);opacity:0;transition:opacity .3s}
+.truncated-detected .truncated-marker{opacity:1}
+
+/* Terminal */
+.terminal{background:#010409;border:1px solid var(--border);border-radius:8px;padding:16px;font-family:var(--font-mono);font-size:0.82rem;line-height:1.7;overflow-x:auto;margin-top:16px;position:relative}
+.terminal::before{content:'Terminal Output';position:absolute;top:0;left:0;right:0;padding:6px 16px;background:var(--surface);border-bottom:1px solid var(--border);font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;border-radius:8px 8px 0 0}
+.terminal pre{padding-top:28px;margin:0;white-space:pre-wrap;word-break:break-all}
+.t-green{color:var(--green)}.t-red{color:var(--red)}.t-yellow{color:var(--yellow)}.t-muted{color:var(--muted)}.t-blue{color:var(--blue)}.t-bold{font-weight:700}
+
+/* Locale tab */
+.locale-row{display:grid;grid-template-columns:80px 1fr 90px;gap:8px;align-items:center;margin-bottom:8px}
+.locale-row input{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 10px;color:var(--text);font-size:0.85rem;outline:none}
+.locale-row input:focus{border-color:var(--blue)}
+.locale-badge{font-size:0.75rem;font-weight:700;text-align:center;padding:4px 8px;border-radius:8px}
+.btn{padding:8px 16px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);cursor:pointer;font-size:0.85rem;transition:all .15s}
+.btn:hover{border-color:var(--blue);color:var(--blue)}
+.btn-sm{padding:4px 10px;font-size:0.8rem}
+.btn-primary{background:var(--blue);border-color:var(--blue);color:#fff}.btn-primary:hover{opacity:.9;color:#fff}
+
+/* Examples */
+.examples{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.example-chip{padding:6px 14px;border:1px solid var(--border);border-radius:20px;font-size:0.8rem;cursor:pointer;color:var(--muted);transition:all .15s;user-select:none}
+.example-chip:hover{border-color:var(--blue);color:var(--blue)}
+
+/* Stats row */
+.stats-row{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 16px;font-size:0.8rem}
+.stat-label{color:var(--muted);font-size:0.7rem;text-transform:uppercase;letter-spacing:.5px}
+.stat-value{font-family:var(--font-mono);font-size:1.1rem;font-weight:700;margin-top:2px}
+
+/* Footer */
+.footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--border);text-align:center;color:var(--muted);font-size:0.8rem}
+.footer a{color:var(--blue)}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>pretext-overflow-monitor <span>playground</span></h1>
+  <p class="subtitle">Detect text overflow in CI before render. Zero browser, zero DOM, pure arithmetic.</p>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="playground">Single Check</div>
+    <div class="tab" data-tab="locale">Locale Check</div>
+  </div>
+
+  <!-- ===== PLAYGROUND TAB ===== -->
+  <div class="tab-content active" id="tab-playground">
+    <div class="examples">
+      <div class="example-chip" data-example="hero">Hero title (mobile)</div>
+      <div class="example-chip" data-example="cta">CTA button</div>
+      <div class="example-chip" data-example="nav">Nav link overflow</div>
+      <div class="example-chip" data-example="card">Card description</div>
+      <div class="example-chip" data-example="badge">Status badge</div>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-group full-width">
+        <label>Text</label>
+        <input type="text" id="p-text" value="Welcome to Our Platform — The Best Way to Ship Fast" placeholder="Enter text to check">
+      </div>
+      <div class="form-group">
+        <label>Container Width (px)</label>
+        <div class="slider-row">
+          <input type="range" id="p-width-slider" min="40" max="800" value="320">
+          <span class="slider-val" id="p-width-val">320</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Font Size (px)</label>
+        <div class="slider-row">
+          <input type="range" id="p-fontsize-slider" min="8" max="72" value="24">
+          <span class="slider-val" id="p-fontsize-val">24</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Max Height (px) <span class="hint">— optional, 0 = none</span></label>
+        <input type="number" id="p-height" value="56" min="0" step="1">
+      </div>
+      <div class="form-group">
+        <label>Max Lines <span class="hint">— optional, 0 = none</span></label>
+        <input type="number" id="p-maxlines" value="2" min="0" step="1">
+      </div>
+      <div class="form-group">
+        <label>Font Family</label>
+        <select id="p-fontfamily">
+          <option value="sans-serif">sans-serif (system)</option>
+          <option value="serif">serif</option>
+          <option value="monospace">monospace</option>
+          <option value="Arial">Arial</option>
+          <option value="Georgia">Georgia</option>
+          <option value="Courier New">Courier New</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Line Height (multiplier)</label>
+        <div class="slider-row">
+          <input type="range" id="p-lh-slider" min="100" max="250" value="120" step="5">
+          <span class="slider-val" id="p-lh-val">1.2</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="result-panel" id="result-panel">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+        <span class="status-badge" id="status-badge">OK</span>
+        <span id="status-detail" style="color:var(--muted);font-size:0.85rem"></span>
+      </div>
+
+      <div class="stats-row" id="stats-row"></div>
+
+      <div class="visual-container" id="visual-box">
+        <div class="visual-text" id="visual-text"></div>
+        <div class="overflow-marker"></div>
+        <div class="truncated-marker"></div>
+      </div>
+
+      <div class="terminal" id="terminal-output">
+        <pre id="terminal-pre"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== LOCALE TAB ===== -->
+  <div class="tab-content" id="tab-locale">
+    <div class="form-grid">
+      <div class="form-group full-width">
+        <label>Base Text (en)</label>
+        <input type="text" id="l-text" value="Save" placeholder="English text">
+      </div>
+      <div class="form-group">
+        <label>Container Width (px)</label>
+        <div class="slider-row">
+          <input type="range" id="l-width-slider" min="40" max="400" value="80">
+          <span class="slider-val" id="l-width-val">80</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Font Size (px)</label>
+        <div class="slider-row">
+          <input type="range" id="l-fontsize-slider" min="8" max="48" value="14">
+          <span class="slider-val" id="l-fontsize-val">14</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-bottom:12px;display:flex;align-items:center;gap:12px">
+      <strong style="font-size:0.85rem">Translations</strong>
+      <button class="btn btn-sm" id="add-locale-btn">+ Add Locale</button>
+      <button class="btn btn-sm" id="load-example-btn">Load 5-Language Example</button>
+    </div>
+
+    <div id="locale-rows"></div>
+
+    <div class="terminal" id="locale-terminal" style="margin-top:20px">
+      <pre id="locale-terminal-pre"></pre>
+    </div>
+  </div>
+
+  <div class="footer">
+    <p><a href="https://github.com/ShipItAndPray/pretext-overflow-monitor">GitHub</a> · <code>npm i @shipitandpray/pretext-overflow-monitor</code> · MIT License</p>
+    <p style="margin-top:4px">Uses <a href="https://github.com/chenglou/pretext">@chenglou/pretext</a> for browser-free text measurement</p>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ===== Tabs =====
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+    });
+  });
+
+  // ===== Text Measurement Engine =====
+  // Uses canvas 2d context for accurate text width measurement
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+
+  function measureText(text, font) {
+    ctx.font = font;
+    return ctx.measureText(text).width;
+  }
+
+  function wordWrap(text, containerWidth, font) {
+    ctx.font = font;
+    const words = text.split(/\s+/);
+    const lines = [];
+    let currentLine = '';
+
+    for (const word of words) {
+      const testLine = currentLine ? currentLine + ' ' + word : word;
+      const testWidth = ctx.measureText(testLine).width;
+      if (testWidth > containerWidth && currentLine) {
+        lines.push(currentLine);
+        currentLine = word;
+      } else {
+        currentLine = testLine;
+      }
+    }
+    if (currentLine) lines.push(currentLine);
+    return lines;
+  }
+
+  function checkOverflow(text, containerWidth, fontSize, fontFamily, lineHeightMult, maxHeight, maxLines) {
+    const font = fontSize + 'px ' + fontFamily;
+    const lineHeight = fontSize * lineHeightMult;
+    const singleWidth = measureText(text, font);
+    const lines = wordWrap(text, containerWidth, font);
+    const totalHeight = lines.length * lineHeight;
+
+    let status = 'ok';
+    let reason = '';
+
+    // Check single-line overflow (text wider than container, no wrapping possible)
+    if (lines.length === 1 && singleWidth > containerWidth) {
+      status = 'overflow-width';
+      reason = 'Single line exceeds container width (' + Math.round(singleWidth) + 'px > ' + containerWidth + 'px)';
+    }
+
+    // Check height overflow
+    if (maxHeight > 0 && totalHeight > maxHeight) {
+      status = 'overflow-height';
+      reason = 'Wrapped text exceeds container height (' + Math.round(totalHeight) + 'px > ' + maxHeight + 'px)';
+    }
+
+    // Check line clamp
+    if (maxLines > 0 && lines.length > maxLines) {
+      status = 'truncated';
+      reason = 'Text wraps to ' + lines.length + ' lines (max: ' + maxLines + ')';
+    }
+
+    return {
+      status: status,
+      reason: reason,
+      textWidth: Math.round(singleWidth),
+      lines: lines,
+      lineCount: lines.length,
+      totalHeight: Math.round(totalHeight),
+      lineHeight: Math.round(lineHeight),
+      containerWidth: containerWidth,
+      maxHeight: maxHeight,
+      maxLines: maxLines
+    };
+  }
+
+  // ===== Examples =====
+  const examples = {
+    hero: { text: 'Welcome to Our Platform \u2014 The Best Way to Ship Fast', width: 320, fontSize: 24, height: 56, maxLines: 2, family: 'sans-serif', lh: 120 },
+    cta: { text: 'Get Started Free', width: 120, fontSize: 14, height: 0, maxLines: 0, family: 'sans-serif', lh: 120 },
+    nav: { text: 'Documentation & API Reference Guide', width: 150, fontSize: 14, height: 0, maxLines: 1, family: 'sans-serif', lh: 120 },
+    card: { text: 'This card has a really long description that should probably be truncated after two lines to keep the layout consistent.', width: 280, fontSize: 13, height: 0, maxLines: 2, family: 'sans-serif', lh: 150 },
+    badge: { text: 'In Progress', width: 70, fontSize: 11, height: 0, maxLines: 1, family: 'sans-serif', lh: 120 }
+  };
+
+  document.querySelectorAll('.example-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const ex = examples[chip.dataset.example];
+      if (!ex) return;
+      document.getElementById('p-text').value = ex.text;
+      document.getElementById('p-width-slider').value = ex.width;
+      document.getElementById('p-fontsize-slider').value = ex.fontSize;
+      document.getElementById('p-height').value = ex.height;
+      document.getElementById('p-maxlines').value = ex.maxLines;
+      document.getElementById('p-fontfamily').value = ex.family;
+      document.getElementById('p-lh-slider').value = ex.lh;
+      updatePlayground();
+    });
+  });
+
+  // ===== Playground =====
+  function updatePlayground() {
+    const text = document.getElementById('p-text').value || 'Hello';
+    const width = parseInt(document.getElementById('p-width-slider').value);
+    const fontSize = parseInt(document.getElementById('p-fontsize-slider').value);
+    const maxHeight = parseInt(document.getElementById('p-height').value) || 0;
+    const maxLines = parseInt(document.getElementById('p-maxlines').value) || 0;
+    const fontFamily = document.getElementById('p-fontfamily').value;
+    const lhRaw = parseInt(document.getElementById('p-lh-slider').value);
+    const lineHeightMult = lhRaw / 100;
+
+    // Update slider displays
+    document.getElementById('p-width-val').textContent = width;
+    document.getElementById('p-fontsize-val').textContent = fontSize;
+    document.getElementById('p-lh-val').textContent = lineHeightMult.toFixed(2);
+
+    const result = checkOverflow(text, width, fontSize, fontFamily, lineHeightMult, maxHeight, maxLines);
+
+    // Status badge
+    const badge = document.getElementById('status-badge');
+    badge.className = 'status-badge';
+    if (result.status === 'ok') {
+      badge.classList.add('status-ok');
+      badge.textContent = 'OK';
+    } else if (result.status.startsWith('overflow')) {
+      badge.classList.add('status-overflow');
+      badge.textContent = 'OVERFLOW';
+    } else {
+      badge.classList.add('status-truncated');
+      badge.textContent = 'TRUNCATED';
+    }
+    document.getElementById('status-detail').textContent = result.reason || 'Text fits within all constraints.';
+
+    // Stats
+    const statsHtml =
+      '<div class="stat"><div class="stat-label">Text Width</div><div class="stat-value">' + result.textWidth + 'px</div></div>' +
+      '<div class="stat"><div class="stat-label">Lines</div><div class="stat-value">' + result.lineCount + '</div></div>' +
+      '<div class="stat"><div class="stat-label">Total Height</div><div class="stat-value">' + result.totalHeight + 'px</div></div>' +
+      '<div class="stat"><div class="stat-label">Line Height</div><div class="stat-value">' + result.lineHeight + 'px</div></div>';
+    document.getElementById('stats-row').innerHTML = statsHtml;
+
+    // Visual box
+    const box = document.getElementById('visual-box');
+    box.className = 'visual-container';
+    if (result.status === 'ok') box.classList.add('ok-detected');
+    else if (result.status.startsWith('overflow')) box.classList.add('overflow-detected');
+    else box.classList.add('truncated-detected');
+
+    box.style.width = width + 'px';
+    if (maxHeight > 0) {
+      box.style.maxHeight = maxHeight + 'px';
+    } else {
+      box.style.maxHeight = 'none';
+    }
+
+    const vtext = document.getElementById('visual-text');
+    vtext.style.fontSize = fontSize + 'px';
+    vtext.style.fontFamily = fontFamily;
+    vtext.style.lineHeight = lineHeightMult;
+    vtext.textContent = text;
+
+    // Terminal output
+    const termPre = document.getElementById('terminal-pre');
+    const statusColor = result.status === 'ok' ? 't-green' : result.status.startsWith('overflow') ? 't-red' : 't-yellow';
+    const statusText = result.status === 'ok' ? 'PASS' : 'FAIL';
+    const icon = result.status === 'ok' ? '\u2713' : '\u2717';
+
+    let term = '<span class="t-muted">$ pretext-overflow --config checks.json --fail-on-overflow</span>\n\n';
+    term += '<span class="t-blue t-bold">pretext-overflow-monitor v1.0.0</span>\n';
+    term += '<span class="t-muted">\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500</span>\n\n';
+    term += '<span class="' + statusColor + '">' + icon + ' [' + statusText + ']</span> <span class="t-bold">check-1</span>\n';
+    term += '  <span class="t-muted">text:</span>    "' + escapeHtml(text.substring(0, 50)) + (text.length > 50 ? '...' : '') + '"\n';
+    term += '  <span class="t-muted">status:</span>  <span class="' + statusColor + '">' + result.status + '</span>\n';
+    term += '  <span class="t-muted">width:</span>   ' + result.textWidth + 'px / ' + width + 'px\n';
+    term += '  <span class="t-muted">lines:</span>   ' + result.lineCount + (maxLines > 0 ? ' / max ' + maxLines : '') + '\n';
+    term += '  <span class="t-muted">height:</span>  ' + result.totalHeight + 'px' + (maxHeight > 0 ? ' / ' + maxHeight + 'px' : '') + '\n';
+    term += '\n<span class="t-muted">\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500</span>\n';
+    if (result.status === 'ok') {
+      term += '<span class="t-green t-bold">All checks passed.</span>\n';
+    } else {
+      term += '<span class="t-red t-bold">1 check failed. Exit code 1.</span>\n';
+    }
+
+    termPre.innerHTML = term;
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // Bind inputs
+  ['p-text','p-width-slider','p-fontsize-slider','p-height','p-maxlines','p-fontfamily','p-lh-slider'].forEach(id => {
+    document.getElementById(id).addEventListener('input', updatePlayground);
+  });
+
+  // ===== Locale Tab =====
+  let localeData = [];
+
+  function addLocaleRow(code, text) {
+    localeData.push({ code: code || '', text: text || '' });
+    renderLocaleRows();
+  }
+
+  function renderLocaleRows() {
+    const container = document.getElementById('locale-rows');
+    container.innerHTML = '';
+    localeData.forEach(function(row, i) {
+      const div = document.createElement('div');
+      div.className = 'locale-row';
+      div.innerHTML =
+        '<input type="text" placeholder="de" value="' + escapeHtml(row.code) + '" data-idx="' + i + '" data-field="code">' +
+        '<input type="text" placeholder="Translation text" value="' + escapeHtml(row.text) + '" data-idx="' + i + '" data-field="text">' +
+        '<span class="locale-badge" id="locale-badge-' + i + '"></span>';
+      div.querySelectorAll('input').forEach(inp => {
+        inp.addEventListener('input', function() {
+          localeData[parseInt(this.dataset.idx)][this.dataset.field] = this.value;
+          updateLocale();
+        });
+      });
+      container.appendChild(div);
+    });
+    updateLocale();
+  }
+
+  function updateLocale() {
+    const baseText = document.getElementById('l-text').value || 'Save';
+    const width = parseInt(document.getElementById('l-width-slider').value);
+    const fontSize = parseInt(document.getElementById('l-fontsize-slider').value);
+    const font = fontSize + 'px sans-serif';
+
+    document.getElementById('l-width-val').textContent = width;
+    document.getElementById('l-fontsize-val').textContent = fontSize;
+
+    let termLines = [];
+    termLines.push('<span class="t-muted">$ pretext-overflow --config i18n-checks.json --fail-on-overflow</span>');
+    termLines.push('');
+    termLines.push('<span class="t-blue t-bold">pretext-overflow-monitor v1.0.0 — locale mode</span>');
+    termLines.push('<span class="t-muted">\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500</span>');
+    termLines.push('');
+
+    // Check base
+    const baseWidth = measureText(baseText, font);
+    const baseOk = baseWidth <= width;
+    termLines.push('<span class="' + (baseOk ? 't-green' : 't-red') + '">' + (baseOk ? '\u2713' : '\u2717') + '</span> <span class="t-bold">en</span>: "' + escapeHtml(baseText) + '" <span class="t-muted">(' + Math.round(baseWidth) + 'px / ' + width + 'px)</span>');
+
+    let failCount = baseOk ? 0 : 1;
+    let total = 1;
+
+    localeData.forEach(function(row, i) {
+      if (!row.code || !row.text) return;
+      total++;
+      const tw = measureText(row.text, font);
+      const ok = tw <= width;
+      if (!ok) failCount++;
+
+      const badgeEl = document.getElementById('locale-badge-' + i);
+      if (badgeEl) {
+        badgeEl.textContent = ok ? 'OK' : 'OVERFLOW';
+        badgeEl.style.background = ok ? 'rgba(63,185,80,.15)' : 'rgba(248,81,73,.15)';
+        badgeEl.style.color = ok ? 'var(--green)' : 'var(--red)';
+      }
+
+      termLines.push('<span class="' + (ok ? 't-green' : 't-red') + '">' + (ok ? '\u2713' : '\u2717') + '</span> <span class="t-bold">' + escapeHtml(row.code) + '</span>: "' + escapeHtml(row.text) + '" <span class="t-muted">(' + Math.round(tw) + 'px / ' + width + 'px)</span>');
+    });
+
+    termLines.push('');
+    termLines.push('<span class="t-muted">\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500</span>');
+    if (failCount === 0) {
+      termLines.push('<span class="t-green t-bold">' + total + '/' + total + ' locales passed. All clear!</span>');
+    } else {
+      termLines.push('<span class="t-red t-bold">' + failCount + '/' + total + ' locales failed. Exit code 1.</span>');
+    }
+
+    document.getElementById('locale-terminal-pre').innerHTML = termLines.join('\n');
+  }
+
+  document.getElementById('add-locale-btn').addEventListener('click', function() {
+    addLocaleRow('', '');
+  });
+
+  document.getElementById('load-example-btn').addEventListener('click', function() {
+    document.getElementById('l-text').value = 'Save';
+    document.getElementById('l-width-slider').value = 80;
+    document.getElementById('l-fontsize-slider').value = 14;
+    localeData = [
+      { code: 'de', text: 'Speichern' },
+      { code: 'fr', text: 'Enregistrer' },
+      { code: 'ja', text: '\u4FDD\u5B58\u3059\u308B' },
+      { code: 'pt', text: 'Salvar altera\u00E7\u00F5es' },
+      { code: 'ru', text: '\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C' }
+    ];
+    renderLocaleRows();
+  });
+
+  ['l-text','l-width-slider','l-fontsize-slider'].forEach(id => {
+    document.getElementById(id).addEventListener('input', updateLocale);
+  });
+
+  // Init
+  updatePlayground();
+  addLocaleRow('de', 'Speichern');
+  addLocaleRow('fr', 'Enregistrer');
+  updateLocale();
+})();
+</script>
+</body>
+</html>
